@@ -1,0 +1,110 @@
+// ============================================================================
+// KQL Queries for the Real-Time Dashboard tiles
+// Use these when building your Fabric Real-Time Dashboard
+// ============================================================================
+
+
+// ── TILE 1: Current VM Status (table/card) ──────────────────────────────────
+// Shows latest status of each VM: online, gateway running, CPU, RAM
+GatewayMetrics
+| summarize arg_max(Timestamp, *) by VMName
+| project
+    VMName,
+    LastSeen = Timestamp,
+    IsOnline = iff(Timestamp > ago(2m), true, false),  // consider offline if no data in 2 min
+    GatewayStatus,
+    GatewayRunning,
+    CpuPercent = round(CpuPercent, 1),
+    RamPercent = round(RamPercent, 1),
+    RamUsedGB = round(RamUsedGB, 2),
+    RamTotalGB = round(RamTotalGB, 2)
+| order by VMName asc
+
+
+// ── TILE 2: VM Online Status (stat/card — one per VM) ───────────────────────
+// Use conditional formatting: green if Online, red if Offline
+GatewayMetrics
+| summarize LastSeen = max(Timestamp) by VMName
+| extend Status = iff(LastSeen > ago(2m), "Online", "Offline")
+| project VMName, Status, LastSeen
+
+
+// ── TILE 3: Gateway Service Status (stat/card — one per VM) ─────────────────
+GatewayMetrics
+| summarize arg_max(Timestamp, *) by VMName
+| project VMName, GatewayStatus, GatewayRunning
+
+
+// ── TILE 4: CPU Usage Over Time (line chart) ────────────────────────────────
+// Last 1 hour, 1-minute bins
+GatewayMetrics
+| where Timestamp > ago(1h)
+| summarize AvgCpu = avg(CpuPercent) by bin(Timestamp, 1m), VMName
+| order by Timestamp asc
+| render timechart
+
+
+// ── TILE 5: RAM Usage Over Time (line chart) ────────────────────────────────
+// Last 1 hour, 1-minute bins
+GatewayMetrics
+| where Timestamp > ago(1h)
+| summarize AvgRam = avg(RamPercent) by bin(Timestamp, 1m), VMName
+| order by Timestamp asc
+| render timechart
+
+
+// ── TILE 6: CPU Usage Current (gauge/bar per VM) ────────────────────────────
+GatewayMetrics
+| summarize arg_max(Timestamp, *) by VMName
+| project VMName, CpuPercent = round(CpuPercent, 1)
+
+
+// ── TILE 7: RAM Usage Current (gauge/bar per VM) ────────────────────────────
+GatewayMetrics
+| summarize arg_max(Timestamp, *) by VMName
+| project VMName, RamPercent = round(RamPercent, 1), RamUsedGB = round(RamUsedGB, 2), RamTotalGB = round(RamTotalGB, 2)
+
+
+// ── TILE 8: Alerts — Gateway Down or VM Offline ─────────────────────────────
+// Shows any VM where gateway is not running or VM hasn't reported recently
+GatewayMetrics
+| summarize arg_max(Timestamp, *) by VMName
+| extend VMOffline = Timestamp < ago(2m)
+| where VMOffline or not(GatewayRunning)
+| project
+    VMName,
+    Issue = case(
+        VMOffline and not(GatewayRunning), "VM Offline & Gateway Down",
+        VMOffline, "VM Offline",
+        not(GatewayRunning), strcat("Gateway ", GatewayStatus),
+        "Unknown"
+    ),
+    LastSeen = Timestamp
+
+
+// ── TILE 9: Last Reboot per VM (stat/table) ──────────────────────────────────
+// Shows most recent boot time and how long ago it was for each VM
+GatewayMetrics
+| summarize arg_max(Timestamp, LastBootTime) by VMName
+| project
+    VMName,
+    LastBootTime,
+    UptimeDays = round(datetime_diff('minute', now(), LastBootTime) / 1440.0, 1)
+| order by VMName asc
+
+
+// ── TILE 10: Reboot History (table) ─────────────────────────────────────────
+// Detects reboots by finding records where LastBootTime changed between
+// consecutive readings. Catches reboots that occurred while the VM was offline.
+GatewayMetrics
+| where isnotnull(LastBootTime)
+| order by VMName asc, Timestamp asc
+| serialize
+| extend PrevBootTime = prev(LastBootTime, 1), PrevVM = prev(VMName, 1)
+| where VMName == PrevVM and LastBootTime != PrevBootTime
+| project
+    DetectedAt = Timestamp,
+    VMName,
+    RebootedAt = LastBootTime,
+    PreviousBootTime = PrevBootTime
+| order by DetectedAt desc

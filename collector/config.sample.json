@@ -1,0 +1,9 @@
+{
+    "IngestionUrl": "https://<YOUR-EVENTHOUSE>.z0.kusto.fabric.microsoft.com/v1/rest/ingest/<DATABASE>/<TABLE>?streamFormat=Json",
+    "ClusterName": "<YOUR-EVENTHOUSE>",
+    "DatabaseName": "GatewayMonitor",
+    "TableName": "GatewayMetrics",
+    "TenantId": "<YOUR-ENTRA-TENANT-ID>",
+    "ClientId": "<YOUR-APP-REGISTRATION-CLIENT-ID>",
+    "ClientSecret": "<YOUR-APP-REGISTRATION-CLIENT-SECRET>"
+}

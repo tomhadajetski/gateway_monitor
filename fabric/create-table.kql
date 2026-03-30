@@ -1,0 +1,46 @@
+// ============================================================================
+// Run these commands in your Fabric Eventhouse KQL database
+// ============================================================================
+
+// 1. Create the metrics table
+.create table GatewayMetrics (
+    Timestamp: datetime,
+    VMName: string,
+    IsOnline: bool,
+    GatewayStatus: string,
+    GatewayRunning: bool,
+    CpuPercent: real,
+    RamPercent: real,
+    RamUsedGB: real,
+    RamTotalGB: real,
+    LastBootTime: datetime
+)
+
+// 2. Create ingestion mapping for JSON format
+.create table GatewayMetrics ingestion json mapping 'GatewayMetricsMapping'
+```
+[
+    {"column": "Timestamp",      "path": "$.Timestamp",      "datatype": "datetime"},
+    {"column": "VMName",         "path": "$.VMName",         "datatype": "string"},
+    {"column": "IsOnline",       "path": "$.IsOnline",       "datatype": "bool"},
+    {"column": "GatewayStatus",  "path": "$.GatewayStatus",  "datatype": "string"},
+    {"column": "GatewayRunning", "path": "$.GatewayRunning", "datatype": "bool"},
+    {"column": "CpuPercent",     "path": "$.CpuPercent",     "datatype": "real"},
+    {"column": "RamPercent",     "path": "$.RamPercent",     "datatype": "real"},
+    {"column": "RamUsedGB",      "path": "$.RamUsedGB",      "datatype": "real"},
+    {"column": "RamTotalGB",     "path": "$.RamTotalGB",     "datatype": "real"},
+    {"column": "LastBootTime",   "path": "$.LastBootTime",   "datatype": "datetime"}
+]
+```
+
+// 3. Enable streaming ingestion on the table
+.alter table GatewayMetrics policy streamingingestion enable
+
+// 4. Set a retention policy — keep 30 days of data
+.alter table GatewayMetrics policy retention
+```
+{
+    "SoftDeletePeriod": "30.00:00:00",
+    "Recoverability": "Enabled"
+}
+```
